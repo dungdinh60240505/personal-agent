@@ -31,65 +31,67 @@ A FastAPI project
 
 ## Quick Start (Local Dev)
 
-### First time
+### First time (Windows CMD + venv + pip)
 
-```bash
-make bootstrap       # = make dev + make seed
+1. Khởi chạy PostgreSQL bằng Docker (tại thư mục gốc dự án):
+
+```cmd
+docker compose -f docker-compose.dev.yml up -d db
 ```
 
-That's the only command you need on a fresh clone. After this, day-to-day is just `make dev`.
+2. Tạo môi trường ảo, cài thư viện bằng `pip` và chạy migration:
 
-### Subsequent runs
-
-```bash
-make dev
+```cmd
+cd backend
+python -m venv .venv
+.venv\Scripts\activate.bat
+pip install -e .
+alembic upgrade head
 ```
 
-`make dev` is **idempotent** — re-run it any time. It will:
+3. Đăng ký Telegram bot (nếu chưa đăng ký) và chạy FastAPI:
 
-1. Build the backend Docker image (cached after first run)
-2. Start services via `docker-compose.dev.yml` (with hot-reload bind mounts)
-3. Poll Postgres until it accepts connections (`pg_isready` — no fixed sleeps)
-4. Apply pending Alembic migrations (no-op if already at head)
-
-It does **not** re-seed the admin user — that lives in `make seed` and is run once. This way `make dev` stays cheap to re-run after every code/config change.
+```cmd
+my_multi_agent cmd channel-add-bot --platform telegram --name "CoordinatorBot" --token "<BOT_TOKEN>" --mode open
+uvicorn app.main:app --port 8000
+```
 
 **Then access:**
 
 - API: <http://localhost:8000>
 - Docs: <http://localhost:8000/docs>
-- Admin: <http://localhost:8000/admin> — `admin@example.com` / `admin123` after `make seed`
+- Admin: <http://localhost:8000/admin>
 
-### Day-to-day commands
+### Subsequent runs (CMD)
 
-```bash
-make dev           # bootstrap or restart (idempotent, no admin re-seed)
-make seed          # one-shot admin creation (no-op if admin already exists)
-make dev-down      # stop everything
-make dev-logs      # tail logs (Ctrl-C to exit)
-make dev-rebuild   # force-rebuild backend image (after pyproject.toml change)
+```cmd
+docker compose -f docker-compose.dev.yml up -d db
+cd backend
+.venv\Scripts\activate.bat
+uvicorn app.main:app --port 8000
 ```
 
-If you prefer running the backend on the host (not in Docker) — useful for breakpoints / IDE debugging:
+### Day-to-day commands (CMD)
 
-```bash
-make install       # uv sync + pre-commit install
-docker compose -f docker-compose.dev.yml up -d db
-make db-upgrade    # apply migrations
-make run           # run uvicorn locally with --reload
+```cmd
+docker compose -f docker-compose.dev.yml up -d db   :: Khởi động PostgreSQL
+docker compose -f docker-compose.dev.yml down       :: Dừng các container Docker
+docker compose -f docker-compose.dev.yml logs -f db :: Xem log PostgreSQL
+alembic upgrade head                                :: Chạy migration mới nhất
+my_multi_agent cmd channel-list-bots                :: Xem danh sách bot đã đăng ký
+uvicorn app.main:app --port 8000                    :: Chạy FastAPI (bỏ --reload để tránh ngắt Telegram polling)
 ```
 
 ---
 
 ## Environments
 
-| `make` target | Compose file | Use case |
-|---|---|---|
-| `make dev` | `docker-compose.dev.yml` | Local development with hot-reload + bind-mounted source. |
-| `make stage` | `docker-compose.yml` | Production-like build, no bind mounts, runs on localhost. Good for sanity-checking before deploy. |
-| `make prod` | `docker-compose.prod.yml` | Production. Requires `backend/.env` (copy from `backend/.env.example`, fill real secrets) and an external Nginx using `nginx/nginx.conf`. |
-
-Each env has matching `-down`, `-logs`, `-rebuild` siblings (e.g. `make stage-down`).
+| Lệnh / Compose file | Mục đích |
+|---|---|
+| `docker compose -f docker-compose.dev.yml up -d db` | Khởi chạy PostgreSQL cho dev local (chạy backend qua `.venv`). |
+| `docker compose -f docker-compose.dev.yml up -d --build` | Chạy cả stack bằng Docker dev (hot-reload). |
+| `docker compose -f docker-compose.yml up -d --build` | Chạy bản build giống production trên localhost. |
+| `docker compose -f docker-compose.prod.yml up -d --build` | Production (cần cấu hình `backend/.env` thật và Nginx dùng `nginx/nginx.conf`). |
 
 ---
 
