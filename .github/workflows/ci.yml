@@ -96,11 +96,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --directory backend --dev
 
-      - name: Install pip-audit
-        run: uv pip install --system pip-audit
+      # - name: Install pip-audit
+      #   run: uv pip install --system pip-audit
 
       - name: Run pip-audit
-        run: uv run pip-audit --require-hashes=false --progress-spinner=off
+        run: uv run --width pip-audit --require-hashes=false --progress-spinner=off
         working-directory: backend
 
   docker:
