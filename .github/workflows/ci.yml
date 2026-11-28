@@ -100,7 +100,7 @@ jobs:
       #   run: uv pip install --system pip-audit
 
       - name: Run pip-audit
-        run: uv run --with pip-audit pip-audit --require-hashes=false --progress-spinner=off
+        run: uv run --with pip-audit pip-audit --progress-spinner=off
         working-directory: backend
 
   docker:
