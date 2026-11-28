@@ -1,11 +1,5 @@
 # my_multi_agent
 
-A FastAPI project
-
-> Generated with [Full-Stack AI Agent Template](https://github.com/vstorm-co/full-stack-ai-agent-template).
-
----
-
 ## Stack
 
 | Component | Technology |
