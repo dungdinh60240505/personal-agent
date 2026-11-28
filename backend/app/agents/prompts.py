@@ -146,9 +146,6 @@ The user has explicitly switched on deep research, so ALWAYS run the full resear
 Keep the plan tight (3 to 6 steps), give each subagent one clear job, and don't spawn more researchers than the question needs — parallel subagents multiply token cost. Prefer one focused web pass per sub-question over many rephrasings."""
 
 
-
-
-
 DEFAULT_SYSTEM_PROMPT = """Bạn là Agent Điều phối (Coordinator).
 Khi nhận yêu cầu từ người dùng:
 1. Phân tích yêu cầu và dùng tool `task` để giao việc cho `planner` và/hoặc `vault`.
