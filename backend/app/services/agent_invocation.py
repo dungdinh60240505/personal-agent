@@ -5,9 +5,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from pydantic_ai.usage import UsageLimits
+from sqlalchemy.ext.asyncio import AsyncSession
 from subagents_pydantic_ai import SubAgentCapability
 
 from app.agents.assistant import Deps, _build_model, get_agent

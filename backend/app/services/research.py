@@ -23,7 +23,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic_ai.capabilities import WebFetch, WebSearch
 from pydantic_ai.usage import UsageLimits
 from pydantic_ai_summarization import ContextManagerCapability
 from pydantic_ai_todo import (
