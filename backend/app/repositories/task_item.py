@@ -32,7 +32,9 @@ class TaskItemRepository:
         stmt = select(TaskItem).where(TaskItem.owner_key == owner_key)
         if status:
             stmt = stmt.where(TaskItem.status == status)
-        stmt = stmt.order_by(TaskItem.due_at.asc().nulls_last(), TaskItem.created_at.desc()).limit(limit)
+        stmt = stmt.order_by(TaskItem.due_at.asc().nulls_last(), TaskItem.created_at.desc()).limit(
+            limit
+        )
         result = await db.execute(stmt)
         return list(result.scalars().all())
 
@@ -47,4 +49,3 @@ class TaskItemRepository:
     async def delete(self, db: AsyncSession, db_item: TaskItem) -> None:
         await db.delete(db_item)
         await db.flush()
-

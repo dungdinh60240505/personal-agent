@@ -32,4 +32,3 @@ class TaskItemService:
         if not item:
             raise NotFoundError(message="Không tìm thấy công việc", details={"id": str(task_id)})
         await self.repo.delete(self.db, item)
-

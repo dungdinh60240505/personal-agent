@@ -95,9 +95,7 @@ def _subagent_configs() -> list[SubAgentConfig]:
             ),
             agent_kwargs={
                 # Gắn bộ tool thực tế của bạn (CRUD PostgreSQL / Google Calendar / Reminder)
-                "tools": [
-                    create_task, list_tasks, update_task, delete_task
-                ],
+                "tools": [create_task, list_tasks, update_task, delete_task],
             },
             preferred_mode="sync",
         ),
