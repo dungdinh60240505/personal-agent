@@ -126,7 +126,8 @@ class AgentInvocationService:
         )
 
         model_history = build_message_history(history)
-        deps = Deps()
+        uid = str(kwargs["user_id"]) if kwargs.get("user_id") else None
+        deps = Deps(user_id=uid)
 
         result = await assistant.agent.run(
             user_message,

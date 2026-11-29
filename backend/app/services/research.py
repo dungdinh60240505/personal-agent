@@ -38,6 +38,8 @@ from app.agents.assistant import _build_model
 from app.core.config import settings
 from app.db.todo_pool import get_todo_pool
 
+from app.agents.tools.planner_tools import create_task, delete_task, list_tasks, update_task
+
 logger = logging.getLogger(__name__)
 
 # Planning/delegation tools the planner narrates around. A model step that calls
@@ -81,7 +83,8 @@ def _subagent_configs() -> list[SubAgentConfig]:
             ),
             instructions=(
                 "Bạn là chuyên gia Quản lý Công việc & Lịch trình cá nhân (`planner`). "
-                "Quản lý chính xác công việc (tasks/to-dos), nhắc nhở (reminders) và lịch hẹn (events). "
+                "BẮT BUỘC gọi các tool (`create_task`, `list_tasks`, `update_task`, `delete_task`) khi thao tác "
+                "hoặc tra cứu dữ liệu; tuyệt đối KHÔNG xác nhận đã lưu/sửa/xóa bằng lời nếu chưa gọi tool thành công. "
                 "Luôn quy đổi mốc thời gian tương đối ('ngày mai', 'thứ Hai tới', '2 tiếng nữa') "
                 "dựa trên thời gian hiện tại và múi giờ Việt Nam (Asia/Ho_Chi_Minh, UTC+7) được cung cấp. "
                 "Khi tạo nhắc nhở (reminder), bắt buộc phải có mốc `remind_at` cụ thể (ISO 8601 kèm `+07:00`); "
@@ -89,13 +92,12 @@ def _subagent_configs() -> list[SubAgentConfig]:
                 "Trước khi tạo hoặc dời lịch hẹn, kiểm tra xem có bị trùng giờ không. "
                 "Tuyệt đối không tự bịa ID hay mốc thời gian. Với thao tác xóa chưa có xác nhận rõ, "
                 "trả về tóm tắt mục sẽ xóa để Coordinator hỏi lại người dùng. "
-                "Trả kết quả có cấu trúc rõ ràng: tiêu đề, thời gian chính xác, mức ưu tiên và trạng thái."
+                "Trả kết quả có cấu trúc rõ ràng: tiêu đề, thời gian chính xác (theo giờ Việt Nam UTC+7), mức ưu tiên và trạng thái."
             ),
             agent_kwargs={
                 # Gắn bộ tool thực tế của bạn (CRUD PostgreSQL / Google Calendar / Reminder)
                 "tools": [
-                    # list_tasks, create_task, update_task, delete_task,
-                    # list_events, create_event, update_event, delete_event,
+                    create_task, list_tasks, update_task, delete_task
                 ],
             },
             preferred_mode="sync",
