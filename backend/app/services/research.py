@@ -35,10 +35,9 @@ from pydantic_ai_todo import (
 from subagents_pydantic_ai import SubAgentCapability, SubAgentConfig
 
 from app.agents.assistant import _build_model
+from app.agents.tools.planner_tools import create_task, delete_task, list_tasks, update_task
 from app.core.config import settings
 from app.db.todo_pool import get_todo_pool
-
-from app.agents.tools.planner_tools import create_task, delete_task, list_tasks, update_task
 
 logger = logging.getLogger(__name__)
 
