@@ -21,3 +21,4 @@ class TaskItem(Base, TimestampMixin):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="todo", index=True)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     remind_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
