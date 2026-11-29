@@ -10,6 +10,7 @@ from app.db.models.channel_bot import ChannelBot
 from app.db.models.channel_identity import ChannelIdentity
 from app.db.models.channel_session import ChannelSession
 from app.db.models.user_slash_command import UserSlashCommand
+from app.db.models.task_item import TaskItem
 
 __all__ = [
     "User",
@@ -23,4 +24,5 @@ __all__ = [
     "ChannelIdentity",
     "ChannelSession",
     "UserSlashCommand",
+    "TaskItem",
 ]

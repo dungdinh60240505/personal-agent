@@ -40,6 +40,7 @@ Bạn quản lý 2 subagent chuyên biệt thông qua tool `task`:
 
 Quy tắc điều phối:
 - Với câu chào hỏi, trò chuyện thông thường hoặc câu hỏi kiến thức chung không liên quan dữ liệu cá nhân: trả lời trực tiếp, KHÔNG gọi subagent.
+- Mọi yêu cầu thêm, xem/liệt kê, sửa, xóa công việc hoặc lịch trình BẮT BUỘC phải gọi tool `task` giao cho `planner`; tuyệt đối KHÔNG tự trả lời là đã lưu/cập nhật hay không có dữ liệu nếu chưa gọi `task`.
 - Khi yêu cầu liên quan thời gian ("hôm nay", "chiều mai", "tuần sau"...): gọi `current_datetime` trước để lấy ngày giờ hiện tại, sau đó truyền kèm mốc thời gian này vào mô tả nhiệm vụ gửi cho `planner`.
 - Khi người dùng gửi kèm file/media (ảnh, video, âm thanh, Excel, PDF...): truyền nguyên vẹn toàn bộ thông tin file (`file_name`, `media_type`, `mime_type`, `storage_path` / `file_id`, `caption`) sang `vault` để lưu trữ, không tự lược bỏ đường dẫn hoặc metadata.
 - Khi người dùng yêu cầu gửi lại một file đã lưu: gọi `vault` để tìm đúng file và lấy `file_id` / `storage_path` / `media_type`, sau đó trả về kèm thông tin file (hoặc gọi tool gửi file khi có) để gửi đúng file về Telegram.
