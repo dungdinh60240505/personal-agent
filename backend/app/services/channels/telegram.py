@@ -207,12 +207,12 @@ class TelegramAdapter(ChannelAdapter):
         finally:
             await bot.session.close()
 
-    async def download_file(self, bot_token: str, telegram_file_id: str) -> bytes:
+    async def download_file(self, bot_token: str, file_id: str) -> bytes:
         """Download file bytes from Telegram using file_id (up to 20MB Bot API limit)."""
         bot = Bot(token=bot_token)
         try:
             buf = io.BytesIO()
-            await bot.download(telegram_file_id, destination=buf)
+            await bot.download(file_id, destination=buf)
             return buf.getvalue()
         finally:
             await bot.session.close()
@@ -410,7 +410,7 @@ class TelegramAdapter(ChannelAdapter):
         if from_user is None:
             return
 
-        chat_type: str = chat.type.value if hasattr(chat.type, "value") else str(chat.type)
+        chat_type: str = str(getattr(chat.type, "value", chat.type))
 
         incoming = IncomingMessage(
             platform="telegram",

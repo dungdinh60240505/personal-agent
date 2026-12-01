@@ -109,3 +109,7 @@ class ChannelAdapter(ABC):
     @abstractmethod
     def parse_incoming(self, raw_payload: dict[str, Any], bot_id: str) -> IncomingMessage | None:
         """Parse raw platform payload into IncomingMessage. Return None to ignore."""
+
+    async def download_file(self, bot_token: str, file_id: str) -> bytes:
+        """Download a file from the platform. Override in adapters that support media."""
+        raise NotImplementedError(f"{self.platform} does not support downloading files")

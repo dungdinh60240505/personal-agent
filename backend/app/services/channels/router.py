@@ -16,7 +16,7 @@ from app.repositories import (
 )
 from app.services.agent_invocation import AgentInvocationService
 from app.services.channels import get_adapter
-from app.services.channels.base import IncomingMessage, OutgoingMessage
+from app.services.channels.base import ChannelAdapter, IncomingMessage, OutgoingMessage
 from app.services.file_storage import get_file_storage
 from app.services.info_item import classify_info_file, extract_file_text
 
@@ -394,7 +394,7 @@ class ChannelMessageRouter:
             )
 
         adapter = get_adapter(incoming.platform)
-        if not hasattr(adapter, "download_file"):
+        if type(adapter).download_file is ChannelAdapter.download_file:
             return [], "⚠️ Kênh hiện tại chưa hỗ trợ tải tệp đính kèm."
 
         decrypted_token = decrypt_token(bot.token_encrypted)
