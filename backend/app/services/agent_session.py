@@ -58,7 +58,7 @@ class AgentSession:
         self.websocket = websocket
         self.user = user
         self.conversation_history: list[dict[str, str]] = []
-        self.deps = Deps()
+        self.deps = Deps(user_id=str(user.id), user_name=getattr(user, "fullname", None))
         self.deps.ask_user = self._ask_user
         self.current_conversation_id: str | None = None
         # The conversation ``conversation_history`` belongs to.

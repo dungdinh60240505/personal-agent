@@ -54,6 +54,7 @@ class AgentInvocationService:
         *,
         user_message: str,
         conversation_id: UUID,
+        channel_metadata: dict[str, Any] | None = None,
         user_id: UUID | None = None,
         project_id: UUID | None = None,
         organization_id: UUID | None = None,
@@ -81,6 +82,7 @@ class AgentInvocationService:
             user_message=user_message,
             history=history,
             conversation_id=conversation_id,
+            channel_metadata=channel_metadata,
             user_id=user_id,
             project_id=project_id,
             kb_collection_names=kb_collection_names,
@@ -127,7 +129,7 @@ class AgentInvocationService:
 
         model_history = build_message_history(history)
         uid = str(kwargs["user_id"]) if kwargs.get("user_id") else None
-        deps = Deps(user_id=uid)
+        deps = Deps(user_id=uid, metadata=kwargs.get("channel_metadata") or {})
 
         result = await assistant.agent.run(
             user_message,

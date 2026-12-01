@@ -2,6 +2,9 @@
 """FastAPI application entry point."""
 
 import logging
+import asyncio
+import contextlib
+import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any, TypedDict
@@ -24,8 +27,12 @@ from app.repositories.channel_bot import get_active_polling_bots
 from app.core.channel_crypto import decrypt_token
 from app.services.channels import register_adapter
 from app.services.channels.telegram import TelegramAdapter
+from app.worker.procrastinate_app import procrastinate_app
 
 logger = logging.getLogger(__name__)
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 
 class LifespanState(TypedDict, total=False):
@@ -53,7 +60,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[LifespanState, None]:
     setup_logfire()
     instrument_asyncpg()
     instrument_pydantic_ai()
-
     if settings.ENABLE_DEEP_RESEARCH:
         await init_todo_pool()
 
@@ -63,7 +69,28 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[LifespanState, None]:
         await _start_channel_polling(_telegram_adapter, "telegram", decrypt_token)
     except (OSError, ValueError, RuntimeError) as _exc:
         logger.error("Telegram: failed to start polling: %s", _exc)
-    yield state
+
+    # Procrastinate
+    async with procrastinate_app.open_async():
+        worker_task: asyncio.Task[None] | None = None
+        if settings.RUN_EMBEDDED_WORKER:
+            worker_task = asyncio.create_task(
+                procrastinate_app.run_worker_async(
+                    queues=["reminders"],
+                    install_signal_handlers=False,
+                ),
+                name="procrastinate_embedded_worker",
+            )
+            logger.info("Procrastinate embedded worker started (queue=reminders)")
+
+        try:
+            yield state
+        finally:
+            if worker_task is not None:
+                worker_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await worker_task
+
     for _bid in list(_telegram_adapter._polling_tasks.keys()):
         await _telegram_adapter.stop_polling(_bid)
     if settings.ENABLE_DEEP_RESEARCH:

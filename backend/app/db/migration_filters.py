@@ -13,7 +13,11 @@ EXTERNALLY_MANAGED_TABLES = frozenset(
     }
 )
 
+EXTERNALLY_MANAGED_PREFIXES = ("procrastinate_",)
+
 
 def include_name(name: str | None, type_: str, parent_names: object) -> bool:
     """Alembic ``include_name`` hook: skip the externally managed tables."""
+    if name and name.startswith(EXTERNALLY_MANAGED_PREFIXES):
+        return False
     return not (type_ == "table" and name in EXTERNALLY_MANAGED_TABLES)

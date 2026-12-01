@@ -61,6 +61,7 @@ async def create_task(
         due_at_iso: Hạn hoàn thành định dạng ISO 8601 có múi giờ +07:00 (VD: '2026-11-30T19:00:00+07:00').
         remind_at_iso: Thời điểm nhắc nhở định dạng ISO 8601 có múi giờ +07:00 (VD: '2026-11-30T18:30:00+07:00').
     """
+    bot_id_raw = ctx.deps.metadata.get("bot_id")
     async with get_db_context() as db:
         svc = TaskItemService(db)
         item = await svc.create(
@@ -71,6 +72,8 @@ async def create_task(
                 due_at=_parse_iso(due_at_iso),
                 remind_at=_parse_iso(remind_at_iso),
                 owner_key=_resolve_owner(ctx),
+                notify_bot_id=UUID(bot_id_raw) if bot_id_raw else None,
+                notify_chat_id=ctx.deps.metadata.get("chat_id"),
             )
         )
         return _serialize_task(item)

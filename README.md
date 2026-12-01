@@ -32,6 +32,8 @@
 ```cmd
 docker compose -f docker-compose.dev.yml up -d db
 ```
+cd backend
+uv run my_multi_agent server run --port 8000
 
 2. Tạo môi trường ảo, cài thư viện bằng `pip` và chạy migration:
 

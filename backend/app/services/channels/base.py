@@ -26,6 +26,17 @@ DEFAULT_ACCESS_POLICY_JSON: str = (
 
 
 @dataclass
+class IncomingAttachment:
+    """Metadata for a file or media item attached to an incoming message."""
+
+    file_id: str
+    media_type: str  # "photo" | "video" | "audio" | "voice" | "document"
+    file_name: str
+    mime_type: str
+    file_size: int = 0
+
+
+@dataclass
 class IncomingMessage:
     """Normalised message from any messaging platform."""
 
@@ -39,6 +50,7 @@ class IncomingMessage:
     platform_username: str | None = None
     platform_display_name: str | None = None
     message_id: str | None = None
+    attachments: list[IncomingAttachment] = field(default_factory=list)
 
 
 @dataclass

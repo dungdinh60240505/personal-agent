@@ -172,5 +172,17 @@ class Settings(BaseSettings):
             )
         return v
 
+    # Cho phép chạy chung worker trong tiến trình FastAPI khi dev (tắt ở production nếu tách worker riêng)
+    RUN_EMBEDDED_WORKER: bool = True
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def PROCRASTINATE_DB_URL(self) -> str:
+        """Build standard libpq PostgreSQL URL for Procrastinate (psycopg v3)."""
+        return (
+            f"postgresql://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        )
+
 
 settings = Settings()

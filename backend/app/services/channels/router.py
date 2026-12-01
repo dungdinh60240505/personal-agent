@@ -17,8 +17,12 @@ from app.repositories import (
 from app.services.agent_invocation import AgentInvocationService
 from app.services.channels import get_adapter
 from app.services.channels.base import IncomingMessage, OutgoingMessage
+from app.services.file_storage import get_file_storage
+from app.services.info_item import classify_info_file, extract_file_text
 
 logger = logging.getLogger(__name__)
+
+MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024  # 20 MB limit
 
 # key format: "{bot_id}:{identity_id}", value = (count, window_start_ts)
 _rate_buckets: dict[str, tuple[int, float]] = {}
@@ -71,6 +75,12 @@ class ChannelMessageRouter:
             logger.debug("Bot %s not found or inactive — ignoring", incoming.bot_id)
             return
 
+        channel_metadata = {
+            "owner_key": f"telegram:{incoming.platform_chat_id}",
+            "bot_id": str(bot.id),
+            "chat_id": incoming.platform_chat_id,
+        }
+
         try:
             self._check_access(incoming, bot)
         except AuthorizationError as exc:
@@ -96,12 +106,33 @@ class ChannelMessageRouter:
             await self._send_reply(bot, incoming, exc.message)
             return
 
+        effective_user_message = incoming.text
+        if incoming.attachments:
+            effective_owner = (
+                str(identity.user_id)
+                if identity.user_id
+                else f"telegram:{incoming.platform_chat_id}"
+            )
+            staged_files, error_reply = await self._prepare_attachments(
+                incoming=incoming,
+                bot=bot,
+                owner_key=effective_owner,
+            )
+            if error_reply is not None:
+                await self._send_reply(bot, incoming, error_reply)
+                return
+            channel_metadata["staged_files"] = staged_files
+            effective_user_message = self._compose_message_with_attachments(
+                incoming.text, staged_files
+            )
+
         tool_events = []
         try:
             svc = AgentInvocationService(db)
             response_text, tool_events = await svc.invoke(
-                user_message=incoming.text,
+                user_message=effective_user_message,
                 conversation_id=session.conversation_id,
+                channel_metadata=channel_metadata,
                 user_id=identity.user_id,
                 project_id=getattr(session, "project_id", None),
                 system_prompt_override=getattr(bot, "system_prompt_override", None),
@@ -346,3 +377,100 @@ class ChannelMessageRouter:
                 incoming.bot_id,
                 incoming.platform_chat_id,
             )
+
+    async def _prepare_attachments(
+        self,
+        *,
+        incoming: IncomingMessage,
+        bot: Any,
+        owner_key: str,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Download, validate (<=20MB total), store, and parse incoming attachments."""
+        declared_total = sum(max(att.file_size, 0) for att in incoming.attachments)
+        if declared_total > MAX_TOTAL_ATTACHMENT_BYTES:
+            return (
+                [],
+                "⚠️ Tổng dung lượng tệp đính kèm vượt quá giới hạn 20MB nên hệ thống không xử lý.",
+            )
+
+        adapter = get_adapter(incoming.platform)
+        if not hasattr(adapter, "download_file"):
+            return [], "⚠️ Kênh hiện tại chưa hỗ trợ tải tệp đính kèm."
+
+        decrypted_token = decrypt_token(bot.token_encrypted)
+        storage = get_file_storage()
+        saved_paths: list[str] = []
+        staged_files: list[dict[str, Any]] = []
+        downloaded_total = 0
+
+        try:
+            for att in incoming.attachments:
+                file_bytes: bytes = await adapter.download_file(decrypted_token, att.file_id)
+                downloaded_total += len(file_bytes)
+                if downloaded_total > MAX_TOTAL_ATTACHMENT_BYTES:
+                    for p in saved_paths:
+                        await storage.delete(p)
+                    return (
+                        [],
+                        "⚠️ Tổng dung lượng tệp đính kèm vượt quá giới hạn 20MB nên hệ thống không xử lý.",
+                    )
+
+                storage_path = await storage.save(owner_key, att.file_name, file_bytes)
+                saved_paths.append(storage_path)
+
+                item_type = classify_info_file(
+                    att.mime_type, att.file_name, media_hint=att.media_type
+                )
+                extracted_text = extract_file_text(
+                    file_bytes, item_type, att.file_name, att.mime_type
+                )
+                staged_files.append(
+                    {
+                        "file_name": att.file_name,
+                        "item_type": item_type,
+                        "media_type": att.media_type,
+                        "mime_type": att.mime_type,
+                        "file_size": len(file_bytes),
+                        "storage_path": storage_path,
+                        "telegram_file_id": att.file_id,
+                        "caption": incoming.text or None,
+                        "extracted_text": extracted_text,
+                    }
+                )
+        except Exception as exc:
+            for p in saved_paths:
+                await storage.delete(p)
+            err_lower = str(exc).lower()
+            if "file is too big" in err_lower or "too large" in err_lower:
+                return (
+                    [],
+                    "⚠️ Tổng dung lượng tệp đính kèm vượt quá giới hạn 20MB nên hệ thống không xử lý.",
+                )
+            logger.exception("Failed to download/process attachment from %s", incoming.platform)
+            return [], "⚠️ Không thể tải tệp đính kèm. Vui lòng thử lại sau."
+
+        return staged_files, None
+
+    @staticmethod
+    def _compose_message_with_attachments(
+        user_text: str, staged_files: list[dict[str, Any]]
+    ) -> str:
+        """Append attachment metadata & text preview to the user prompt for the agent."""
+        base_prompt = user_text.strip() or "Hãy lưu tệp đính kèm này vào kho thông tin cá nhân."
+        blocks = [base_prompt, "\n[TỆP ĐÍNH KÈM TRONG TIN NHẮN]"]
+        for idx, f in enumerate(staged_files):
+            preview = ""
+            if f.get("extracted_text"):
+                snippet = str(f["extracted_text"])[:1200]
+                preview = f"\n  extracted_preview: |\n    {snippet}"
+            blocks.append(
+                f"- index: {idx}\n"
+                f"  file_name: {f['file_name']}\n"
+                f"  item_type: {f['item_type']}\n"
+                f"  mime_type: {f['mime_type']}\n"
+                f"  file_size: {f['file_size']}\n"
+                f"  storage_path: {f['storage_path']}\n"
+                f"  telegram_file_id: {f['telegram_file_id']}"
+                f"{preview}"
+            )
+        return "\n".join(blocks)
