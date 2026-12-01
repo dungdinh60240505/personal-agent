@@ -49,3 +49,6 @@ class TaskItemRepository:
     async def delete(self, db: AsyncSession, db_item: TaskItem) -> None:
         await db.delete(db_item)
         await db.flush()
+
+    async def get_by_id_internal(self, db: AsyncSession, task_id: UUID) -> TaskItem | None:
+        return await db.get(TaskItem, task_id)

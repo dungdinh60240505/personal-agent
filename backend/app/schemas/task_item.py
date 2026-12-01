@@ -17,6 +17,8 @@ class TaskItemCreate(BaseModel):
     due_at: datetime | None = None
     remind_at: datetime | None = None
     owner_key: str = "default"
+    notify_bot_id: UUID | None = None
+    notify_chat_id: str | None = None
 
 
 class TaskItemUpdate(BaseModel):
@@ -39,3 +41,4 @@ class TaskItemResponse(BaseModel):
     due_at: datetime | None
     remind_at: datetime | None
     created_at: datetime
+    reminded_at: datetime | None

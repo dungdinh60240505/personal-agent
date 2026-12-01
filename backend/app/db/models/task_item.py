@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, Text
+from sqlalchemy import BigInteger, DateTime, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -23,3 +23,9 @@ class TaskItem(Base, TimestampMixin):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="todo", index=True)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     remind_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Quản lý trạng thái nhắc việc Procrastinate & đích gửi thông báo
+    reminder_job_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notify_bot_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    notify_chat_id: Mapped[str | None] = mapped_column(String(100), nullable=True)

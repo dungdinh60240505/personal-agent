@@ -36,6 +36,14 @@ from subagents_pydantic_ai import SubAgentCapability, SubAgentConfig
 
 from app.agents.assistant import _build_model
 from app.agents.tools.planner_tools import create_task, delete_task, list_tasks, update_task
+from app.agents.tools.vault_tools import (
+    delete_info_item,
+    get_info_item_detail,
+    save_info_item,
+    search_info_items,
+    send_info_item_to_telegram,
+    update_info_item,
+)
 from app.core.config import settings
 from app.db.todo_pool import get_todo_pool
 
@@ -108,22 +116,27 @@ def _subagent_configs() -> list[SubAgentConfig]:
             ),
             instructions=(
                 "Bạn là chuyên gia Quản lý Kho thông tin, Tài liệu & Media cá nhân (`vault`). "
-                "Hỗ trợ lưu trữ, gắn thẻ (tag), phân loại, tra cứu và tóm tắt dữ liệu cá nhân "
-                "gồm: ghi chú văn bản (text), ảnh (photo), video, âm thanh (audio/voice), "
-                "Excel (.xlsx/.xls/.csv), PDF và tài liệu khác. "
-                "Khi lưu file/media đính kèm, luôn ghi đầy đủ metadata (`file_name`, `media_type`, "
-                "`mime_type`, `storage_path`/`file_id`, `tags`, `caption`/mô tả) bằng tool lưu trữ. "
-                "Mọi câu trả lời phải bám sát tuyệt đối dữ liệu do tool trả về — không tự bịa đường dẫn, "
-                "tên file hay nội dung. Khi người dùng yêu cầu tìm hoặc gửi lại file/media, "
-                "luôn trả về đầy đủ `file_id`, `file_name`, `media_type` (`photo`|`video`|`audio`|`document`), "
-                "`storage_path` và tóm tắt ngắn để Coordinator/hệ thống gửi đúng file về Telegram. "
-                "Nếu không tìm thấy dữ liệu khớp, thông báo rõ là chưa có."
+                "BẮT BUỘC gọi các tool (`save_info_item`, `search_info_items`, `get_info_item_detail`, "
+                "`update_info_item`, `delete_info_item`, `send_info_item_to_telegram`) khi thao tác hoặc tra cứu dữ liệu; "
+                "tuyệt đối KHÔNG xác nhận đã lưu/sửa/xóa/gửi file bằng lời nếu chưa gọi tool thành công. "
+                "Hỗ trợ lưu trữ, gắn thẻ (`tags`), phân loại, tra cứu và tóm tắt dữ liệu cá nhân "
+                "gồm: ghi chú văn bản (`text`), ảnh (`photo`), video (`video`), âm thanh (`audio`/`voice`), "
+                "Excel (`excel`: .xlsx/.xls/.csv), PDF (`pdf`) và tài liệu khác (`document`). "
+                "Khi lưu file/media đính kèm, truyền đầy đủ metadata (`title`, `item_type`, `file_name`, "
+                "`mime_type`, `file_size`, `storage_path`, `telegram_file_id`, `tags`, `content`/caption) vào `save_info_item`. "
+                "Khi người dùng hỏi nội dung hoặc nhờ tóm tắt tài liệu PDF/Excel, dùng `search_info_items` tìm ID rồi gọi `get_info_item_detail` để đọc `extracted_text`. "
+                "Khi người dùng yêu cầu tìm và GỬI LẠI ảnh/video/audio/PDF/Excel về Telegram, dùng `search_info_items` tìm đúng mục rồi BẮT BUỘC gọi `send_info_item_to_telegram` để gửi file thật về khung chat. "
+                "Với thao tác xóa chưa có xác nhận rõ ràng từ người dùng, chỉ trả về tóm tắt mục sẽ xóa để Coordinator hỏi xác nhận trước khi gọi `delete_info_item`. "
+                "Mọi câu trả lời phải bám sát dữ liệu tool trả về — không tự bịa ID, tên file hay nội dung."
             ),
             agent_kwargs={
-                # Gắn bộ tool quản lý file/media & tìm kiếm của bạn (PostgreSQL / S3 / Local)
                 "tools": [
-                    # save_note_or_file, search_personal_files, get_file_metadata,
-                    # read_document_content, tag_or_organize_file, delete_file,
+                    save_info_item,
+                    search_info_items,
+                    get_info_item_detail,
+                    update_info_item,
+                    delete_info_item,
+                    send_info_item_to_telegram,
                 ],
             },
             preferred_mode="sync",

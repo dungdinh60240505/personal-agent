@@ -42,6 +42,7 @@ def server_run(host: str, port: int, reload: bool):
         host=host,
         port=port,
         reload=reload,
+        loop="app.core.event_loop:selector_loop_factory",
     )
 
 
