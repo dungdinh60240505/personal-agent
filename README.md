@@ -1,220 +1,218 @@
 # my_multi_agent
 
-## Stack
+Trợ lý AI cá nhân đa tác tử (Multi-Agent) hỗ trợ quản lý công việc (`planner` + nhắc việc đúng giờ bằng **Procrastinate**), lưu trữ thông tin & tài liệu cá nhân (`vault`: text, ảnh, video, âm thanh, PDF, Excel) và tương tác trực tiếp qua **Telegram Bot** hoặc Web API.
 
-| Component | Technology |
-|-----------|-----------|
-| **Backend** | FastAPI + Pydantic v2 |
-| **Database** | PostgreSQL (async via asyncpg) |
-| **Auth** | JWT + refresh tokens + API keys |
-| **AI Framework** | pydantic_ai (google) |
+## Công nghệ sử dụng
 
----
-
-## Prerequisites
-
-| Tool | Version | Install |
-|---|---|---|
-| **Docker** | Desktop / Engine 24+ | <https://docs.docker.com/get-docker/> |
-| **Make** | GNU Make 3.81+ (preinstalled on macOS/Linux) | Windows: install via [chocolatey](https://chocolatey.org/) `choco install make` or use WSL2 |
-| **uv** | latest | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-
-> **Windows users:** the Makefile and shell helpers assume bash. Use **WSL2** or **Git Bash** for the smoothest experience. The Docker workflow below works identically on macOS, Linux, and WSL2.
-
----
-
-## Quick Start (Local Dev)
-
-### First time (Windows CMD + venv + pip)
-
-1. Khởi chạy PostgreSQL bằng Docker (tại thư mục gốc dự án):
-
-```cmd
-docker compose -f docker-compose.dev.yml up -d db
-```
-cd backend
-uv run my_multi_agent server run --port 8000
-
-2. Tạo môi trường ảo, cài thư viện bằng `pip` và chạy migration:
-
-```cmd
-cd backend
-python -m venv .venv
-.venv\Scripts\activate.bat
-pip install -e .
-alembic upgrade head
-```
-
-3. Đăng ký Telegram bot (nếu chưa đăng ký) và chạy FastAPI:
-
-```cmd
-my_multi_agent cmd channel-add-bot --platform telegram --name "CoordinatorBot" --token "<BOT_TOKEN>" --mode open
-uvicorn app.main:app --port 8000
-```
-
-**Then access:**
-
-- API: <http://localhost:8000>
-- Docs: <http://localhost:8000/docs>
-- Admin: <http://localhost:8000/admin>
-
-### Subsequent runs (CMD)
-
-```cmd
-docker compose -f docker-compose.dev.yml up -d db
-cd backend
-.venv\Scripts\activate.bat
-uvicorn app.main:app --port 8000
-```
-
-### Day-to-day commands (CMD)
-
-```cmd
-docker compose -f docker-compose.dev.yml up -d db   :: Khởi động PostgreSQL
-docker compose -f docker-compose.dev.yml down       :: Dừng các container Docker
-docker compose -f docker-compose.dev.yml logs -f db :: Xem log PostgreSQL
-alembic upgrade head                                :: Chạy migration mới nhất
-my_multi_agent cmd channel-list-bots                :: Xem danh sách bot đã đăng ký
-uvicorn app.main:app --port 8000                    :: Chạy FastAPI (bỏ --reload để tránh ngắt Telegram polling)
-```
-
----
-
-## Environments
-
-| Lệnh / Compose file | Mục đích |
+| Thành phần | Công nghệ |
 |---|---|
-| `docker compose -f docker-compose.dev.yml up -d db` | Khởi chạy PostgreSQL cho dev local (chạy backend qua `.venv`). |
-| `docker compose -f docker-compose.dev.yml up -d --build` | Chạy cả stack bằng Docker dev (hot-reload). |
-| `docker compose -f docker-compose.yml up -d --build` | Chạy bản build giống production trên localhost. |
-| `docker compose -f docker-compose.prod.yml up -d --build` | Production (cần cấu hình `backend/.env` thật và Nginx dùng `nginx/nginx.conf`). |
+| **Backend** | FastAPI + Pydantic v2 |
+| **Database** | PostgreSQL (SQLAlchemy async + `asyncpg` / `psycopg3`) |
+| **Background Queue** | Procrastinate (trên nền PostgreSQL, không cần Redis) |
+| **AI Framework** | `pydantic_ai` (Google Gemini) + `subagents-pydantic-ai` |
+| **Messaging** | Telegram Bot (`aiogram` v3 — hỗ trợ Polling & Webhook) |
+| **Auth** | JWT + Refresh Token + API Key |
 
 ---
 
-## Project Structure
+## Yêu cầu hệ thống (Prerequisites)
 
-```
-backend/app/
-├── main.py               # FastAPI app + lifespan
-├── api/
-│   ├── deps.py           # Annotated DI aliases (DBSession, CurrentUser, *Svc)
-│   ├── exception_handlers.py
-│   └── routes/v1/        # HTTP endpoints — call services, never repos
-├── core/
-│   ├── config.py         # pydantic-settings (reads .env)
-│   ├── security.py       # JWT, bcrypt, API key verification
-│   ├── exceptions.py     # AppException → NotFound / Auth / etc.
-│   └── middleware.py
-├── db/
-│   ├── base.py           # DeclarativeBase + TimestampMixin
-│   └── models/           # SQLAlchemy models (Mapped[] type hints)
-├── schemas/              # Pydantic v2: *Create / *Update / *Read / *List
-├── repositories/         # Data access — db.flush() never commit
-├── services/             # Business logic — raises domain exceptions
-├── agents/               # AI agent wrappers + tools
-└── commands/             # Click CLI commands (auto-discovered by `my_multi_agent cmd …`)
-```
+- **Python**: `>= 3.12`
+- **uv**: Công cụ quản lý package & virtualenv ([hướng dẫn cài](https://docs.astral.sh/uv/getting-started/installation/))
+- **Docker**: Docker Desktop / Docker Engine `24+` (để chạy PostgreSQL)
 
 ---
 
-## CLI
+## Hướng dẫn khởi chạy từ đầu
 
-The generated project ships a Click CLI exposed as `my_multi_agent` (after `make install`):
+### Bước 1: Tạo file cấu hình `backend/.env`
+
+Sao chép từ file mẫu và điền các biến quan trọng:
 
 ```bash
-my_multi_agent server run --reload          # dev server
-my_multi_agent db upgrade                   # apply migrations
-my_multi_agent db migrate -m "message"      # create new migration
-my_multi_agent user create-admin            # interactive admin creation
+cp backend/.env.example backend/.env
 ```
 
-Run `make help` for a categorized list, or `my_multi_agent --help` for full CLI docs.
+Mở `backend/.env` và kiểm tra / cập nhật các giá trị sau:
 
----
-
-## Configuration
-
-All backend config lives in `backend/.env` (committed for dev defaults). Key variables:
-
-```bash
+```dotenv
+# PostgreSQL (khớp với docker-compose.dev.yml)
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=postgres
 POSTGRES_DB=my_multi_agent
-GOOGLE_API_KEY=…
+
+# Google Gemini API Key
+GOOGLE_API_KEY=<YOUR_GOOGLE_API_KEY>
+
+# Khóa mã hóa Fernet cho Telegram Bot token
+# Tạo nhanh bằng lệnh:
+# python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+CHANNEL_ENCRYPTION_KEY=<FERNET_KEY>
+
+# Chạy worker nhắc việc nhúng trong FastAPI (true khi dev, false nếu tách worker riêng)
+RUN_EMBEDDED_WORKER=true
 ```
 
-See `backend/.env.example` for the full list with comments.
-
-For production, **never** commit secrets — `backend/.env` is gitignored. Fill it with real values on the server (or inject them via your platform's secret manager: Doppler, AWS Secrets Manager, GitHub Actions secrets, etc.). The same `backend/.env` is used for dev and prod — there is no separate `.env.prod`.
+> **Lưu ý:** Nếu bạn kết nối tới database PostgreSQL sẵn có ở ngoài Docker (ví dụ `POSTGRES_DB=postgres`), hãy chỉnh `POSTGRES_*` trong `backend/.env` cho khớp.
 
 ---
 
-## Development
+### Bước 2: Khởi động PostgreSQL bằng Docker
 
-| Command | What it does |
+Chạy tại **thư mục gốc dự án**:
+
+```bash
+docker compose -f docker-compose.dev.yml up -d db
+```
+
+Kiểm tra container đã chạy ổn định:
+
+```bash
+docker compose -f docker-compose.dev.yml ps
+```
+
+---
+
+### Bước 3: Cài đặt thư viện Python
+
+Di chuyển vào thư mục `backend` và đồng bộ môi trường bằng `uv`:
+
+```bash
+cd backend
+uv sync --dev
+```
+
+---
+
+### Bước 4: Khởi tạo Database & Schema Procrastinate
+
+Chạy migration của ứng dụng (`users`, `conversations`, `task_items`, `info_items`, `channel_bots`, ...):
+
+```bash
+uv run alembic upgrade head
+```
+
+Khởi tạo các bảng hàng đợi nội bộ của **Procrastinate** (`procrastinate_jobs`, `procrastinate_events`, ...) — chỉ cần chạy **1 lần đầu**:
+
+```bash
+uv run my_multi_agent cmd worker-init-schema
+```
+
+---
+
+### Bước 5: Đăng ký Telegram Bot (nếu dùng Telegram)
+
+Tạo bot qua `@BotFather` trên Telegram để lấy token, sau đó đăng ký vào hệ thống:
+
+```bash
+uv run my_multi_agent cmd channel-add-bot --platform telegram --name "CoordinatorBot" --token "<BOT_TOKEN>" --mode open
+```
+
+Kiểm tra danh sách bot đã đăng ký:
+
+```bash
+uv run my_multi_agent cmd channel-list-bots
+```
+
+---
+
+### Bước 6: Khởi chạy Server
+
+Chạy bằng CLI của dự án (tại thư mục `backend` — đã cấu hình sẵn `SelectorEventLoop` tương thích `psycopg3` trên Windows):
+
+```bash
+uv run my_multi_agent server run --port 8000
+```
+
+> **Lưu ý:**
+> - Khi `RUN_EMBEDDED_WORKER=true`, worker nhắc việc (`reminders`) sẽ chạy cùng tiến trình FastAPI.
+> - Nếu đặt `RUN_EMBEDDED_WORKER=false` (khuyến nghị khi deploy production), chạy thêm worker ở một terminal riêng:
+>   ```bash
+>   cd backend
+>   uv run my_multi_agent cmd worker-run -q reminders
+>   ```
+> - Nếu chạy trực tiếp bằng `uvicorn` trên Windows (không dùng `--reload`), cần truyền thêm `--loop`:
+>   ```bash
+>   uv run uvicorn app.main:app --port 8000 --loop app.core.event_loop:selector_loop_factory
+>   ```
+
+Sau khi server khởi động:
+- **API:** <http://localhost:8000>
+- **Swagger Docs:** <http://localhost:8000/docs>
+- **ReDoc:** <http://localhost:8000/redoc>
+
+---
+
+## Các lần chạy tiếp theo (Hằng ngày)
+
+```bash
+# 1. Bật PostgreSQL (tại thư mục gốc)
+docker compose -f docker-compose.dev.yml up -d db
+
+# 2. Chạy Backend + Worker (tại thư mục backend)
+cd backend
+uv run my_multi_agent server run --port 8000
+```
+
+---
+
+## Lệnh phát triển & Kiểm thử
+
+Chạy trong thư mục `backend` (thêm `--no-sync` nếu server đang chạy và khóa file `.exe` trên Windows):
+
+```bash
+# Chạy toàn bộ unit & integration tests
+uv run pytest
+
+# Kiểm tra & tự sửa lint / format với Ruff
+uv run ruff check . --fix
+uv run ruff format .
+
+# Kiểm tra kiểu tĩnh với ty
+uv run ty check
+
+# Quản lý migration Alembic
+uv run alembic revision --autogenerate -m "Mô tả thay đổi"
+uv run alembic upgrade head
+uv run alembic current
+```
+
+### Lệnh Docker khác (tại thư mục gốc)
+
+| Lệnh | Mục đích |
 |---|---|
-| `make test` | Run pytest |
-| `make lint` | Run ruff check + format check + ty |
-| `make format` | Auto-format with ruff |
-| `make db-migrate` | Generate a new migration from model changes (interactive) |
-| `make db-upgrade` | Apply pending migrations |
-| `make db-downgrade` | Roll back one migration |
-| `make db-current` | Show current head |
-| `make create-admin` | Interactive admin creation |
-| `make user-list` | List all users |
+| `docker compose -f docker-compose.dev.yml up -d db` | Chỉ chạy PostgreSQL cho dev local |
+| `docker compose -f docker-compose.dev.yml up -d --build` | Chạy cả stack dev bằng Docker (hot-reload) |
+| `docker compose -f docker-compose.yml up -d --build` | Chạy bản build giống production trên localhost |
+| `docker compose -f docker-compose.prod.yml up -d --build` | Production (cần cấu hình `backend/.env` thật) |
+| `docker compose -f docker-compose.dev.yml down` | Dừng các container Docker |
 
 ---
 
----
+## Cấu trúc thư mục Backend
 
-## Deployment
-
-### Frontend → Vercel
-
-```bash
-cd frontend && npx vercel --prod
+```text
+backend/app/
+├── main.py               # FastAPI app + lifespan (Telegram polling + Procrastinate)
+├── api/
+│   ├── deps.py           # Dependency Injection aliases
+│   ├── exception_handlers.py
+│   └── routes/v1/        # REST & WebSocket endpoints
+├── core/
+│   ├── config.py         # pydantic-settings (đọc backend/.env)
+│   ├── event_loop.py     # SelectorEventLoop factory cho Windows + psycopg3
+│   ├── security.py       # JWT, bcrypt, API key
+│   └── exceptions.py
+├── db/
+│   ├── base.py           # DeclarativeBase + TimestampMixin
+│   ├── session.py        # AsyncSession & worker DB context
+│   └── models/           # SQLAlchemy models (TaskItem, InfoItem, ChannelBot, ...)
+├── schemas/              # Pydantic v2 schemas (*Create / *Update / *Response)
+├── repositories/         # Data access layer (chỉ dùng db.flush())
+├── services/             # Business logic + Telegram adapter/router
+├── agents/               # PydanticAI Coordinator + tools (planner_tools, vault_tools)
+├── worker/               # Procrastinate app & reminder tasks
+└── commands/             # Click CLI commands (auto-discovered bởi `my_multi_agent cmd`)
 ```
-
-Set in the Vercel dashboard:
-
-- `BACKEND_URL` = `https://api.your-domain.com` (server-side only)
-- `NEXT_PUBLIC_API_URL` = `https://api.your-domain.com`
-- `NEXT_PUBLIC_WS_URL` = `wss://api.your-domain.com`
-- `NEXT_PUBLIC_SITE_URL` = `https://your-domain.com`
-
-`NEXT_PUBLIC_*` values are inlined into the browser bundle at build time, so
-changing one needs a redeploy, and each must be an address the **browser** can
-reach.
-
-### Backend → your server
-
-```bash
-# 1. SSH to the box, clone the repo
-# 2. cp backend/.env.example backend/.env, fill in real secrets
-# 3. Configure nginx using nginx/nginx.conf as reference
-# 4. Bring up the stack:
-make prod
-
-# Day-to-day:
-make prod-logs
-make prod-down
-```
-
-Migrations run automatically on `make prod`. For a fresh deploy on a new host, the same `make prod` is the bootstrap command.
-
----
-
-## Guides
-
-| Guide | What |
-|-------|-------|
-| `docs/howto/add-api-endpoint.md` | Add a new REST endpoint |
-| `docs/howto/add-agent-tool.md` | Create an agent tool |
-| `docs/howto/customize-agent-prompt.md` | Tune system prompts |
-
----
-
-*Generated with [Full-Stack AI Agent Template](https://github.com/vstorm-co/full-stack-ai-agent-template) v0.2.24.*
-"# personal-agent" 
