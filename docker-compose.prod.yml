@@ -127,6 +127,9 @@ services:
 
   # Dedicated Procrastinate worker for scheduled task reminders
   worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
     image: my_multi_agent_backend:prod
     container_name: my_multi_agent_worker
     volumes:
