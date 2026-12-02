@@ -1,23 +1,88 @@
 
-# Production configuration
-# with external Nginx (config template provided)
+# Production configuration for my_multi_agent
+# Stack: FastAPI + Telegram Bot (aiogram) + Procrastinate Worker + PostgreSQL 16
 #
 # Usage:
-#   1. Fill backend/.env with real production secrets (cp backend/.env.example
-#      backend/.env if it doesn't exist yet). The same file is used for dev and
-#      prod — there is no separate .env.prod.
-#   2. Run: make prod   (or: docker compose --env-file backend/.env -f docker-compose.prod.yml up -d)
-#
-# Prerequisites:
-#   1. Configure your external Nginx using nginx/nginx.conf as reference
-#   2. Configure backend/.env with DOMAIN
+#   1. cp backend/.env.example backend/.env  (and fill required secrets)
+#   2. docker compose --env-file backend/.env -f docker-compose.prod.yml up -d --build
+#   3. Register Telegram bot (first time):
+#      docker compose --env-file backend/.env -f docker-compose.prod.yml exec app \
+#        my_multi_agent cmd channel-add-bot --platform telegram --name "CoordinatorBot" --token "<BOT_TOKEN>" --mode open
+#      docker compose --env-file backend/.env -f docker-compose.prod.yml restart app
 
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: my_multi_agent_db
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env}
+      - POSTGRES_DB=${POSTGRES_DB:-my_multi_agent}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Isolated: no host ports exposed and no direct internet access
+    networks:
+      - db-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-my_multi_agent}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
+
+  # One-shot init job: runs Alembic migrations + initializes Procrastinate schema (idempotent)
+  # before `app` and `worker` start so neither crashes on missing tables.
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: my_multi_agent_backend:prod
+    container_name: my_multi_agent_migrate
+    env_file:
+      - ./backend/.env
+    environment:
+      - DEBUG=false
+      - ENVIRONMENT=production
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+    command:
+      - sh
+      - -ec
+      - |
+        alembic upgrade head
+        python - <<'PY'
+        import subprocess
+        import psycopg
+        from app.core.config import settings
+
+        with psycopg.connect(settings.PROCRASTINATE_DB_URL) as conn:
+            exists = conn.execute("SELECT to_regclass('procrastinate_jobs')").fetchone()[0]
+
+        if exists is None:
+            subprocess.run(["my_multi_agent", "cmd", "worker-init-schema"], check=True)
+        else:
+            print("Procrastinate schema already exists — skipping init.")
+        PY
+    networks:
+      - egress
+      - db-internal
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    restart: "no"
 
   app:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    image: my_multi_agent_backend:prod
     container_name: my_multi_agent_backend
     volumes:
       - media_data:/app/media
@@ -27,51 +92,82 @@ services:
       - DEBUG=false
       - ENVIRONMENT=production
       - POSTGRES_HOST=db
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
+      - POSTGRES_PORT=5432
+      - RUN_EMBEDDED_WORKER=false
+      - TIMEZONE=${TIMEZONE:-Asia/Ho_Chi_Minh}
+    # Default 1 worker: required for Telegram Polling mode (multiple workers cause TelegramConflictError)
+    # and in-memory chat locks. Only increase UVICORN_WORKERS if all bots use Webhook mode.
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-1} --ws websockets-sansio
     networks:
-      - backend-internal
+      - egress
+      - db-internal
+    # Bound to 127.0.0.1 by default (for host Nginx reverse proxy); set APP_BIND=0.0.0.0 in .env if exposing directly
     ports:
-      - "8000:8000"
+      - "${APP_BIND:-127.0.0.1}:8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 15s
+      retries: 3
     restart: unless-stopped
     deploy:
       resources:
         limits:
-          cpus: '1'
-          memory: 512M
+          cpus: "1"
+          memory: 1G
         reservations:
-          cpus: '0.5'
+          cpus: "0.25"
           memory: 256M
 
-
-  db:
-    image: postgres:16-alpine
-    container_name: my_multi_agent_db
-    environment:
-      - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - POSTGRES_DB=${POSTGRES_DB:-my_multi_agent}
+  # Dedicated Procrastinate worker for scheduled task reminders
+  worker:
+    image: my_multi_agent_backend:prod
+    container_name: my_multi_agent_worker
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-    # NO external ports - only accessible within backend-internal network
+      - media_data:/app/media
+    env_file:
+      - ./backend/.env
+    environment:
+      - DEBUG=false
+      - ENVIRONMENT=production
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+      - RUN_EMBEDDED_WORKER=false
+      - TIMEZONE=${TIMEZONE:-Asia/Ho_Chi_Minh}
+    command: my_multi_agent cmd worker-run -q reminders -c ${WORKER_CONCURRENCY:-5}
     networks:
-      - backend-internal
+      - egress
+      - db-internal
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # Override Dockerfile's HTTP port-8000 healthcheck (worker does not open an HTTP port)
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      disable: true
     restart: unless-stopped
     deploy:
       resources:
         limits:
-          cpus: '1'
+          cpus: "0.5"
           memory: 512M
+        reservations:
+          cpus: "0.1"
+          memory: 128M
 
 networks:
-  backend-internal:
+  # Outbound internet access for `app` and `worker` (Google Gemini API, Telegram Bot API)
+  egress:
+    driver: bridge
+  # Strictly internal network so `db` has no external network access
+  db-internal:
     driver: bridge
     internal: true
 
